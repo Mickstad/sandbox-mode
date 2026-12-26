@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.21)
+project(SandboxMode CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# A checkout of ViceHook (github.com/0x000NULL/vicehook, 0.32.0 or newer) with its ViceHook.lib built.
+set(VICEHOOK "${CMAKE_SOURCE_DIR}/../vicehook" CACHE PATH "ViceHook's source folder")
+set(VICEHOOK_LIB "${VICEHOOK}/build/Release/ViceHook.lib" CACHE FILEPATH "ViceHook.lib")
+
+add_library(SandboxMode SHARED src/plugin.cpp src/mods.cpp src/words.cpp src/landing.cpp src/row.cpp src/windowsfont.cpp)
+set_source_files_properties(src/row.cpp src/windowsfont.cpp PROPERTIES COMPILE_OPTIONS /W3)
+set_target_properties(SandboxMode PROPERTIES SUFFIX ".asi")
+target_include_directories(SandboxMode PRIVATE "${VICEHOOK}/sdk/inc")
+target_link_libraries(SandboxMode PRIVATE "${VICEHOOK_LIB}" gdi32 user32 bcrypt)
+target_compile_definitions(SandboxMode PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(SandboxMode PRIVATE /W4 /WX /utf-8)
+
+# The tests run the plugin in ViceHook's simulator, with no game: python tests/run.py build/vhsim/vhsim.exe build/Release/SandboxMode.asi
+option(SANDBOX_TESTS "Build the simulator the tests use" ON)
+if(SANDBOX_TESTS)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  execute_process(COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tests/make_sim.py ${VICEHOOK}/sdk ${CMAKE_BINARY_DIR}/simsrc COMMAND_ERROR_IS_FATAL ANY)
+  add_library(vhsim_vicehook SHARED ${CMAKE_BINARY_DIR}/simsrc/sim/vhsim.cpp)
+  add_executable(vhsim ${CMAKE_BINARY_DIR}/simsrc/sim/run.cpp)
+  foreach(t vhsim_vicehook vhsim)
+    set_target_properties(${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/vhsim$<0:>" ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/vhsim/lib$<0:>")
+    target_compile_definitions(${t} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+  endforeach()
+  set_target_properties(vhsim_vicehook PROPERTIES OUTPUT_NAME ViceHook)
+  add_library(SandboxModeTest SHARED src/plugin.cpp src/mods.cpp src/words.cpp tests/fake_landing.cpp)  # the plugin, with a start screen the tests set
+  set_target_properties(SandboxModeTest PROPERTIES SUFFIX ".asi")
+  target_include_directories(SandboxModeTest PRIVATE "${VICEHOOK}/sdk/inc")
+  target_link_libraries(SandboxModeTest PRIVATE "${VICEHOOK_LIB}")
+  target_compile_definitions(SandboxModeTest PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+  target_compile_options(SandboxModeTest PRIVATE /utf-8)
+  add_library(TestMod SHARED tests/testmod.cpp)  # a mod that lets go of the saves every frame
+  set_target_properties(TestMod PROPERTIES SUFFIX ".asi")
+  target_include_directories(TestMod PRIVATE "${VICEHOOK}/sdk/inc")
+  target_link_libraries(TestMod PRIVATE "${VICEHOOK_LIB}")
+  target_compile_definitions(TestMod PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  add_executable(findtest tests/find.cpp src/landing.cpp src/row.cpp src/windowsfont.cpp)  # the prompts in a picture
+  target_compile_options(findtest PRIVATE /utf-8)
+  target_link_libraries(findtest PRIVATE gdi32 user32 bcrypt)
+endif()

@@ -1,0 +1,27 @@
+[package]
+name = "sandbox-mode-setup"
+description = "Installs Sandbox Mode beside any ViceHook, and picks the mods of the sandbox and of the story."
+version = "0.5.0"
+edition = "2021"
+license = "MIT"
+authors = ["Mickstad"]
+build = "build.rs"
+
+[[bin]]
+name = "SandboxModeSetup"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.31"
+rfd = "0.15"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[workspace]
