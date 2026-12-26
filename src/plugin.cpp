@@ -5,7 +5,8 @@
 // Three things stand between the sandbox and the save:
 //  1. ViceHook holds the game's own saves and refuses the pause menu's (holdGameSaves, holdPauseSave), renewed every
 //     frame. A held save would be made once the hold ends, so it is forgotten every frame too (dropHeldSaves).
-//  2. Before the sandbox opens, a copy of the saves is made and has to succeed (savesBackup).
+//  2. Before the sandbox opens, a copy of the saves is made and has to succeed (savesBackup, or a copy of our own for a
+//     launcher ViceHook doesn't know: owncopy.h).
 //  3. The save folder is watched. If a file changes all the same, that copy is queued to go back at the next start
 //     (savesRestore), and a line on the screen says so.
 // If 1 or 2 isn't possible the sandbox doesn't open, and the game goes on as the story.
@@ -20,10 +21,12 @@
 
 #include "landing.h"
 #include "mods.h"
+#include "owncopy.h"
 #include "words.h"
 
 #include <atomic>
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 namespace {
@@ -73,6 +76,13 @@ void letGo() {
     holdPauseSave(0, nullptr);
 }
 
+// ViceHook doesn't know where this launcher keeps its saves: the copy is ours to make.
+bool own() { return savesState() == VH_SAVES_OFF; }
+const std::wstring& ownFolder() {
+    static const std::wstring dir = owncopy::find();
+    return dir;
+}
+
 std::string saveFolder() {  // UTF-8, the first line of savesInfo; empty when ViceHook doesn't know it
     char text[2048] = "";
     savesInfo(text, sizeof text);
@@ -113,9 +123,9 @@ void fingerprint(const std::wstring& dir, int depth, uint64_t& h, bool story = f
 }
 
 uint64_t savesNow() {
-    const std::string dir = saveFolder();
+    const std::wstring dir = own() ? ownFolder() : wide(saveFolder());
     uint64_t h = 1;
-    if (!dir.empty()) fingerprint(wide(dir), 0, h);
+    if (!dir.empty()) fingerprint(dir, 0, h);
     return h;
 }
 
@@ -130,23 +140,40 @@ std::string newestCopy() {  // "id" of savesList's first line
     return to == std::string::npos ? std::string() : first.substr(from + 1, to - from - 1);
 }
 
-// For the start screen's thread (ViceHook's saves calls take any thread).
+std::mutex g_ownLock;
+std::string g_ownCopy;  // the name of the copy we made, "" before; "-" when it can't be made
+
+std::string copyName() {
+    if (!own()) return newestCopy();
+    std::lock_guard<std::mutex> lock(g_ownLock);
+    return g_ownCopy == "-" ? std::string() : g_ownCopy;
+}
+
+// Any thread, the start screen's or the script's. FALSE: ask again in a moment.
 bool makeCopy() {
+    if (own()) {
+        std::lock_guard<std::mutex> lock(g_ownLock);
+        if (g_ownCopy.empty()) {
+            g_ownCopy = owncopy::make(ownFolder());
+            note(g_ownCopy.empty() ? "ViceHook doesn't know this launcher's saves, and our own copy couldn't be made" : ("our own copy of the saves: " + g_ownCopy).c_str());
+            if (g_ownCopy.empty()) g_ownCopy = "-";
+        }
+        return true;
+    }
     if (savesState() == VH_SAVES_BUSY || !savesBackup()) return false;
     g_askedCopy = true;
     return true;
 }
 int copyState() {
     const int s = savesState();
-    if (s == VH_SAVES_OFF) return -1;
-    if (s == VH_SAVES_BUSY || !g_askedCopy.load()) return 0;
-    return newestCopy().empty() ? -1 : 1;
+    if (s != VH_SAVES_OFF && (s == VH_SAVES_BUSY || !g_askedCopy.load())) return 0;
+    return copyName().empty() ? -1 : 1;
 }
 
 void leaked(const char* how) {
     if (!g_leak) {
         char line[200];
-        snprintf(line, sizeof line, "a save got through (%s): the copy %s goes back at the next start", how, g_copy.c_str());
+        snprintf(line, sizeof line, own() ? "a save got through (%s): the copy %s is in SandboxMode\\copies" : "a save got through (%s): the copy %s goes back at the next start", how, g_copy.c_str());
         note(line);
     }
     g_leak = true;
@@ -221,7 +248,7 @@ void refuse(words::Id why) {
 void badge() {
     if (g_leak) {
         drawRect(0.25f, 0.015f, 0.50f, 0.055f, 0xB02020E0);
-        drawText(say(g_leakQueued ? words::Leak : words::LeakAlone), 0.5f, 0.03f, 0.022f, 0xFFFFFFFF, 1);
+        drawText(say(own() ? words::LeakOwn : g_leakQueued ? words::Leak : words::LeakAlone), 0.5f, 0.03f, 0.022f, 0xFFFFFFFF, 1);
         return;
     }
     drawText(say(words::Nothing), 0.985f, 0.015f, 0.020f, 0xFFFFFFB0, 2);
@@ -234,7 +261,7 @@ void guardMain() {
 }
 
 void open() {
-    g_copy = newestCopy();
+    g_copy = copyName();
     g_print = savesNow();
     g_mode = Mode::Sandbox;
     char line[160];
@@ -322,7 +349,8 @@ void scriptMain() {
             case Mode::Copying: {
                 // An autosave from before the question is written first; then the copy is made of a folder at rest.
                 static bool asked;
-                if (!frames) asked = false;
+                static int failed;
+                if (!frames) asked = false, failed = 0;
                 holdSaves();
                 blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV | VH_BLOCK_MOUSE);
                 drawRect(0, 0, 1, 1, 0x000000A0);
@@ -330,15 +358,14 @@ void scriptMain() {
                 const int state = savesState();
                 if (!asked) {
                     if (autosaveRunning() != 1 && state != VH_SAVES_BUSY) {
-                        if (!savesBackup()) {
+                        asked = makeCopy();
+                        if (!asked && ++failed > 30) {  // not a copy already running: it can't be made
                             refuse(words::NoCopy);
                             break;
                         }
-                        asked = true;
                     }
                 } else if (state != VH_SAVES_BUSY) {
-                    g_copy = newestCopy();
-                    if (state == VH_SAVES_OFF || g_copy.empty() || saveFolder().empty()) {
+                    if (copyState() != 1) {
                         refuse(words::NoCopy);
                         break;
                     }
@@ -353,7 +380,7 @@ void scriptMain() {
             case Mode::Sandbox:
                 if (!holdSaves()) leaked("the saves can't be held any more");
                 if (++frames % kWatchFrames == 0 && savesNow() != g_print) leaked("a story save changed");
-                if (g_leak && !g_leakQueued && frames % kWatchFrames == 0 && savesState() != VH_SAVES_BUSY) g_leakQueued = savesRestore(g_copy.c_str()) != 0;
+                if (g_leak && !g_leakQueued && !own() && frames % kWatchFrames == 0 && savesState() != VH_SAVES_BUSY) g_leakQueued = savesRestore(g_copy.c_str()) != 0;
                 badge();
                 if (!told && ready()) {
                     told = true;

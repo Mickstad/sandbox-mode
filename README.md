@@ -17,7 +17,7 @@ A **sandbox** for GTA VI's offline story mode, picked right on the game's start 
 
 - **Nothing is saved.** The game's autosaves and the pause menu's Save are both blocked until you quit.
 - **Your mods stay out of your story.** A mod menu can live in the sandbox only, and a small helper can load in both.
-- **A safety copy.** Your saves are copied before the sandbox opens. If a save ever got through, that copy goes back at the next start with ViceHook, and the game tells you.
+- **A safety copy.** Your saves are copied before the sandbox opens. If a save ever got through, that copy goes back at the next start with ViceHook, and the game tells you. On a launcher ViceHook doesn't know, such as Tequila, the mod makes its own copy in `%LOCALAPPDATA%\SandboxMode\copies` and tells you where it is.
 - **It doesn't open when it can't be safe.** If saves can't be blocked or copied on your setup, you get your story and a message.
 
 The button shown follows what you play with, and the text follows the game's language: English, French, German, Italian, Spanish, Portuguese, Polish and Russian.
@@ -30,7 +30,7 @@ The button shown follows what you play with, and the text follows the game's lan
 
 You need Windows, a launcher that runs the game, and [ViceHook](https://github.com/0x000NULL/vicehook) 0.32.0 or newer in its mods folder.
 
-1. Download `SandboxMode-0.5.0.zip` from the [releases](../../releases/latest) and unzip it anywhere.
+1. Download `SandboxMode-0.5.1.zip` from the [releases](../../releases/latest) and unzip it anywhere.
 2. Close the game and open **`SandboxModeSetup.exe`**.
 3. Pick your launcher's folder and press **Install**. Your mods are moved to the mod's own folder.
 4. Tick which mods load in the sandbox and which load in the story.
@@ -61,7 +61,7 @@ Keep the name `SandboxMode.asi`.
 
 ## Good to know
 
-- **Tested on:** VODKA Continued 1.1.1, Windows 11, game build 1.0.2.1, with an Xbox-type pad and a keyboard. Other launchers, PlayStation and Switch pads and the other languages haven't been tried in the game yet. [Tell me](../../issues) how it goes on yours.
+- **Tested on:** VODKA Continued 1.1.1, Tequila 0.7.1 and larp-more-better 0.9.1 (its native build), Windows 11, game build 1.0.2.1, with a keyboard, and an Xbox-type pad on the first. Other launchers, PlayStation and Switch pads and the other languages haven't been tried in the game yet. [Tell me](../../issues) how it goes on yours.
 - To go from the sandbox to your story, quit the game and start it again.
 - Keep your own copy of your saves, as with any mod.
 - Offline story mode only.

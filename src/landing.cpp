@@ -166,8 +166,8 @@ std::vector<uint32_t> look(int x, int y, int w, int h) {
 void enter(bool down) {  // the layers' keyboard has Enter as the pad's A (Cross)
     INPUT in{};
     in.type = INPUT_KEYBOARD;
-    in.ki.wScan = 0x1C;
-    in.ki.dwFlags = KEYEVENTF_SCANCODE | (down ? 0 : KEYEVENTF_KEYUP);
+    in.ki.wVk = VK_RETURN, in.ki.wScan = 0x1C;  // both: some layers go by the one, some by the other
+    in.ki.dwFlags = down ? 0 : KEYEVENTF_KEYUP;
     SendInput(1, &in, sizeof in);
 }
 
@@ -260,7 +260,7 @@ DWORD WINAPI run(void*) {
             g_copy = g_host.copyState();
         }
         // The copy is made: the game is started as Cross does it, until its prompts are gone
-        if (go && here && up && g_copy.load() == 1 && t >= pressAt && presses < 8) {
+        if (go && here && up && g_copy.load() == 1 && t >= pressAt && presses < 60) {
             enter(true);
             releaseAt = t + 150, pressAt = t + 2000, ++presses;
         }

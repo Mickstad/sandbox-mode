@@ -8,7 +8,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(VICEHOOK "${CMAKE_SOURCE_DIR}/../vicehook" CACHE PATH "ViceHook's source folder")
 set(VICEHOOK_LIB "${VICEHOOK}/build/Release/ViceHook.lib" CACHE FILEPATH "ViceHook.lib")
 
-add_library(SandboxMode SHARED src/plugin.cpp src/mods.cpp src/words.cpp src/landing.cpp src/row.cpp src/windowsfont.cpp)
+add_library(SandboxMode SHARED src/plugin.cpp src/mods.cpp src/words.cpp src/owncopy.cpp src/landing.cpp src/row.cpp src/windowsfont.cpp)
 set_source_files_properties(src/row.cpp src/windowsfont.cpp PROPERTIES COMPILE_OPTIONS /W3)
 set_target_properties(SandboxMode PROPERTIES SUFFIX ".asi")
 target_include_directories(SandboxMode PRIVATE "${VICEHOOK}/sdk/inc")
@@ -28,7 +28,7 @@ if(SANDBOX_TESTS)
     target_compile_definitions(${t} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
   endforeach()
   set_target_properties(vhsim_vicehook PROPERTIES OUTPUT_NAME ViceHook)
-  add_library(SandboxModeTest SHARED src/plugin.cpp src/mods.cpp src/words.cpp tests/fake_landing.cpp)  # the plugin, with a start screen the tests set
+  add_library(SandboxModeTest SHARED src/plugin.cpp src/mods.cpp src/words.cpp src/owncopy.cpp tests/fake_landing.cpp)  # the plugin, with a start screen the tests set
   set_target_properties(SandboxModeTest PROPERTIES SUFFIX ".asi")
   target_include_directories(SandboxModeTest PRIVATE "${VICEHOOK}/sdk/inc")
   target_link_libraries(SandboxModeTest PRIVATE "${VICEHOOK_LIB}")

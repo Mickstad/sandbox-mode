@@ -4,7 +4,7 @@
 
 namespace words {
 enum Lang { English, French, German, Italian, Spanish, Portuguese, Polish, Russian, Count };
-enum Id { Name, Nothing, Impossible, Picked, Leak, LeakAlone, NoHold, NoCopy, Copying, Kerosene, Total };
+enum Id { Name, Nothing, Impossible, Picked, Leak, LeakAlone, LeakOwn, NoHold, NoCopy, Copying, Kerosene, Total };
 
 // Of a locale name ("fr-FR") or "" ; English for a language without words here.
 Lang ofLocale(const std::wstring& locale);

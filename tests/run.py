@@ -7,11 +7,15 @@ SANDBOX = ["--ticks", "60", "--key", "0x27", "--ticks", "2", "--key", "0x0D"]
 bad = 0
 def case(name, steps, env=(), yes=(), no=(), start="", state=""):
     global bad
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory() as top:
+        d = Path(top) / "data" / "7952987A" / "saves"; d.mkdir(parents=True)
         for s in ("SARC0015~1", "Player~1"): (Path(d) / s / "v1").mkdir(parents=True); (Path(d) / s / "v1" / "0").write_text("story")
-        e = dict(os.environ, SIM_SAVES=d, SIM_LANDING=start, SANDBOXMODE_STATE=state, **{k: "1" for k in env}, **({"SIM_LEAK": "p"} if "PROFILE" in env else {}))
+        (Path(top) / "local").mkdir()
+        e = dict(os.environ, SIM_SAVES=str(d), LOCALAPPDATA=str(Path(top) / "local"), **({} if "NO_DIR" in env else {"LARP_DATA_DIR": str(Path(top) / "data")}), SIM_LANDING=start, SANDBOXMODE_STATE=state, **{k: "1" for k in env}, **({"SIM_LEAK": "p"} if "PROFILE" in env else {}))
         p = subprocess.run([sim, asi, *steps], env=e, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=50)
         out = p.stdout + p.stderr
+        global copies
+        copies = [sorted(str(f.relative_to(c)) for f in c.rglob("*") if f.is_file()) for c in (Path(top) / "local" / "SandboxMode" / "copies").glob("*")]
         wrong = [f"manque « {t} »" for t in yes if t not in out] + [f"en trop « {t} »" for t in no if t in out]
         print("ok " if not wrong else "NON", name, *wrong)
         bad += bool(wrong)
@@ -38,6 +42,13 @@ case("accueil : copie impossible, histoire et avertissement", WORLD, start="swf"
 case("accueil : blocage impossible, histoire et avertissement", WORLD, ["SIM_NO_HOLD"], start="swc", yes=["can't be blocked", "text:"], no=["sandbox is open"])
 case("accueil : une sauvegarde passe quand meme", [*IN, "--ticks", "600"], ["SIM_LEAK"], start="swc", yes=["got through", "savesRestore 20261226-223000"])
 case("le profil du joueur reecrit par le jeu : pas une alerte", [*IN, "--ticks", "600"], ["PROFILE"], start="swc", yes=["sandbox is open"], no=["got through", "savesRestore"])
+# A launcher ViceHook doesn't know: our own copy
+WHOLE = [sorted([str(Path("SARC0015~1/v1/0")), str(Path("Player~1/v1/0"))])]
+for name, start in (("accueil", "sw"), ("question", "")):
+    case(f"launcher inconnu ({name}) : notre copie, et le bac a sable s'ouvre", [*IN, *(SANDBOX if not start else ["--ticks", "300"]), "--ticks", "300"], ["SIM_OFF"], start=start, yes=["our own copy of the saves", "sandbox is open"], no=["savesBackup", "holdGameSaves off"])
+    print("ok " if copies == WHOLE else "NON", "  la copie est entiere", "" if copies == WHOLE else copies); bad += copies != WHOLE
+case("launcher inconnu, une sauvegarde passe : on dit ou est la copie", [*IN, "--ticks", "600"], ["SIM_OFF", "SIM_LEAK"], start="sw", yes=["got through", "SandboxMode\\copies"], no=["savesRestore"])
+case("launcher inconnu et sauvegardes introuvables : refuse", [*IN, "--ticks", "300"], ["SIM_OFF", "NO_DIR"], start="sw", yes=["couldn't be copied", "holdGameSaves off"], no=["sandbox is open"])
 # The mods of each way of playing
 box = Path(sim).parent / "SandboxMode"; (box / "mods").mkdir(parents=True, exist_ok=True)
 shutil.copy(Path(asi).with_name("TestMod.asi"), box / "mods" / "Test Mod.asi")
